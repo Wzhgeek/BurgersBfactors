@@ -1,72 +1,46 @@
-# Pcode — Burgers 动力学 B-factor 预测
+# MGCBRL
 
-## 快速开始
+Multiscale graph-coupled Burgers response learning for protein B-factor prediction and single-cell classification. The [revision](revision/) directory contains the additional experiments. Results are written to `result/revision/` by default.
 
-```bash
-conda create -n pcode python=3.11 && conda activate pcode
-pip install -r requirements.txt
+## Setup
 
-# Step1: 从 xyzb 生成 Aij 矩阵（首次运行必需）
-python run_step1.py --dataset 33small
-
-# 运行单个蛋白（烟雾测试）
-python run.py --dataset 33small --protein 1Q9B --smoke
-
-# 运行单个蛋白（完整扫描）
-python run.py --dataset 33small --protein 1Q9B
-
-# 跨蛋白汇总
-python summarize.py --dataset 33small
-```
-
-## 目录结构
-
-```
-Pcode/
-├── run.py               # 主流程：模拟 → 特征 → 回归 → 绘图
-├── run_step1.py         # 预处理：xyzb/PDB → Aij/distance/binary
-├── summarize.py         # 跨蛋白结果汇总
-├── config.yaml          # 所有参数
-├── requirements.txt
-├── src/                 # 核心模块
-├── slurm/               # SLURM 提交脚本
-├── code_data/           # xyzb 输入数据（按数据集分目录）
-├── protein/             # PDB 文件（可选）
-└── result/              # 输出（按数据集/蛋白分目录）
-```
-
-## 新数据集
-
-起点是 **xyzb 文件**（每行 `x y z bfactor`）。放到 `code_data/<dataset>/` 下：
+Run the commands from the repository root.
 
 ```bash
-mkdir -p code_data/mydata
-cp /path/to/*_ca.xyzb code_data/mydata/
-
-# 生成 Aij
-python run_step1.py --dataset mydata
-
-# 运行
-python run.py --dataset mydata --protein XXXX
+conda create -n pcode python=3.11
+conda activate pcode
+python -m pip install -r revision/requirements.txt
 ```
 
-也可从 PDB 出发：
-```bash
-python run_step1.py --dataset mydata --from-pdb
-```
+The integration-time and single-cell controls use a C compiler with OpenBLAS on Linux or Accelerate on macOS. The training-fraction experiments use Linux, CUDA, nvcc and cuBLAS.
 
-输出自动保存到 `result/<dataset>/`。
+## Protein B-factor prediction
 
-## SLURM 部署
+The repository includes [coordinates and B-factors](code_data/) and [PDB files](protein/) for 104 proteins. Prepare the inputs once, then run the experiments of interest.
 
 ```bash
-# 单个蛋白
-sbatch slurm/submit_protein.sh 33small 1Q9B
-
-# 批量全部
-bash slurm/submit_all.sh
+bash revision/run.sh prepare-protein  # Build graphs, features and single-level scores
+bash revision/run.sh within           # Within-protein prediction, Fig. 2a and Tables S32–S35
+bash revision/run.sh cross            # Leave-one-protein-out prediction and ablations, Fig. 2d and Tables S7, S23–S24
+bash revision/run.sh window           # Integration-time sensitivity, Table S25
 ```
 
-## 参数
+Figure 2a uses five-fold cross-validation within the training set. For the four shortest proteins, we use leave-one-residue-out prediction. Run `bash revision/run.sh short` to reproduce their shared parameter selection.
 
-编辑 `config.yaml` 修改：ν、ε 范围、回归器、并行核数、特征类型等。
+## Single-cell classification
+
+Provide two files per [dataset](revision/single_cell/label_fractions/settings.py) in a separate directory. The expression matrix `<dataset>_full_X.csv` has genes in rows and cells in columns. The file `<dataset>_full_labels.csv` has columns `Sample Name,Cell type,Label` in the same cell order. The 13 file pairs are not included in this repository.
+
+```bash
+export COUNTS=/path/to/data_scRNA-seq
+bash revision/run.sh prepare-cell     # Preprocess counts and compute spectral features
+bash revision/run.sh cell-controls    # Feature ablations and cell-order permutations, Tables S26–S27
+bash revision/run.sh fractions        # Five training fractions and PCA comparisons, Tables S28–S30
+bash revision/run.sh limited          # Classifier selection using training labels only, Table S31
+```
+
+The coupling analysis in Section S5 requires the archived four-classifier scores. Run `ML4=/path/to/archive bash revision/run.sh coupling`. See `bash revision/run.sh --help` for other tasks and options for reusing inputs.
+
+## Original pipelines
+
+Set the paths in [config.yaml](config.yaml), then run `python run_step1.py --dataset 33small` and `python run.py --dataset 33small --protein 1Q9B --mode full` for a single protein. See [scRNA](scRNA/) for the original single-cell pipeline and [slurm](slurm/) for cluster jobs.
