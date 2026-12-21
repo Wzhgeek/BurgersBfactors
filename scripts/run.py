@@ -12,6 +12,7 @@ Pcode 主入口：Burgers 动力学模拟 → 特征提取 → 回归预测。
 import argparse
 import logging
 import os
+import shutil
 import sys
 import time
 from multiprocessing import Pool, cpu_count
@@ -51,7 +52,12 @@ def parse_args():
     p.add_argument("--mode", type=str, default=None,
                    choices=["full", "sim_only", "regression_only"],
                    help="Override config pipeline.mode")
-    return p.parse_args()
+    p.add_argument("--use-saved-config", action="store_true",
+                   help="Resume regression with the protein's saved settings when available")
+    args = p.parse_args()
+    if args.use_saved_config and args.mode != "regression_only":
+        p.error("--use-saved-config requires --mode regression_only")
+    return args
 
 
 def find_n_steps(A, nu, dt, dx, eps_ref, n_atoms, decay_threshold=0.1, max_steps=50000):
@@ -186,6 +192,10 @@ def main():
     step1_dir = step1_root / dataset
     protein_out = result_root / dataset / pdb_id
     protein_out.mkdir(parents=True, exist_ok=True)
+    saved_config = protein_out / "config.yaml"
+    # Locate the run using the current paths, then reuse its simulation settings.
+    if args.use_saved_config and saved_config.is_file():
+        cfg = load_yaml(saved_config)
 
     # ── 日志 ──
     log = setup_logging(protein_out / "run.log", level=getattr(logging, cfg["logging"]["level"]))
@@ -343,7 +353,8 @@ def main():
     fig_dir = protein_out / "figures"; fig_dir.mkdir(parents=True, exist_ok=True)
 
     # ── 备份 config ──
-    import shutil; shutil.copy(args.config, protein_out / "config.yaml")
+    if mode != "regression_only" or not saved_config.exists():
+        shutil.copy(args.config, saved_config)
 
     all_trj = {}
     all_stats_features = {}

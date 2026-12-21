@@ -53,6 +53,6 @@ python scripts/run_step1.py --dataset 33small --protein 1Q9B
 python scripts/run.py --dataset 33small --protein 1Q9B --mode full
 ```
 
-See [slurm](slurm/) for cluster jobs and [archive](archive/) for tools to resume or clear previous regression runs.
+For [Slurm](slurm/) jobs, `bash slurm/pcode_job.sh submit-regression 33small 1Q9B` resumes regression from saved trajectories using the protein's saved configuration when available.
 
 The [single-cell directory](scRNA/) includes the [GEO downloader](scRNA/download_scRNA.py) and preprocessing scripts. Run `python scRNA/download_scRNA.py --dry-run` to list the input files.
