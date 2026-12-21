@@ -5,8 +5,8 @@
 Pcode 主入口：Burgers 动力学模拟 → 特征提取 → 回归预测。
 
 用法:
-    python run.py --dataset 33small --protein 1Q9B
-    python run.py --config config.yaml --dataset 33small --protein 1Q9B
+    python scripts/run.py --dataset 33small --protein 1Q9B
+    python scripts/run.py --config config.yaml --dataset 33small --protein 1Q9B
 """
 
 import argparse
@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.burgers import rk4_step
 from src.features import extract_stats_features, simulate_trajectories, load_aij_matrices
 from src.regression import evaluate_regressor
@@ -38,7 +39,7 @@ from src.utils import (
 
 def parse_args():
     p = argparse.ArgumentParser(description="Pcode Burgers B-factor prediction")
-    p.add_argument("--config", type=Path, default=Path(__file__).with_name("config.yaml"))
+    p.add_argument("--config", type=Path, default=ROOT / "config.yaml")
     p.add_argument("--dataset", type=str, required=True)
     p.add_argument("--protein", type=str, required=True)
     p.add_argument("--smoke", action="store_true",
@@ -177,7 +178,7 @@ def main():
     pdb_id = args.protein.strip().upper()
 
     # ── 路径 ──
-    project_root = Path(__file__).resolve().parent
+    project_root = ROOT
     paths = cfg.get("paths", {})
     result_root = resolve_path(project_root, paths.get("output_root", project_root / "result"))
     step1_root = resolve_path(project_root, paths.get("step1_result", result_root))
@@ -223,13 +224,13 @@ def main():
     aij_dir = step1_dir / pdb_id / "Aijandlabel"
     if not aij_dir.exists():
         log.error(f"Step1 data not found: {aij_dir}")
-        log.error(f"Run step1 first: python run_step1.py --dataset {dataset} --protein {pdb_id}")
+        log.error(f"Run step1 first: python scripts/run_step1.py --dataset {dataset} --protein {pdb_id}")
         return 1
     label_path = aij_dir / f"{pdb_id}_label.npy"
     first_aij = aij_dir / f"{pdb_id}_Aij_0-1.npy"
     if not label_path.exists() or not first_aij.exists():
         log.error(f"Aij/label files missing in: {aij_dir}")
-        log.error(f"Run: python run_step1.py --dataset {dataset} --protein {pdb_id}")
+        log.error(f"Run: python scripts/run_step1.py --dataset {dataset} --protein {pdb_id}")
         return 1
 
     # ── 加载标签 ──

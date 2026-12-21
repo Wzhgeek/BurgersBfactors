@@ -6,13 +6,13 @@ Step1 入口：从 xyzb（或 PDB）文件生成 Aij、distance、binary 矩阵�
 
 用法:
     # 从 xyzb 文件
-    python run_step1.py --dataset 33small
+    python scripts/run_step1.py --dataset 33small
 
     # 从 PDB 文件（自动提取 Cα 到 xyzb）
-    python run_step1.py --dataset mydata --from-pdb
+    python scripts/run_step1.py --dataset mydata --from-pdb
 
     # 自定义新数据集
-    python run_step1.py --dataset new_set --data-dir /path/to/xyzb_files
+    python scripts/run_step1.py --dataset new_set --data-dir /path/to/xyzb_files
 """
 
 import argparse
@@ -22,7 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.utils import load_yaml, setup_logging, resolve_path
 from src.step1_distance import (
     compute_filtration_thresholds,
@@ -36,7 +37,7 @@ from src.step1_io import load_xyzb
 
 def parse_args():
     p = argparse.ArgumentParser(description="Step1: xyzb/PDB -> Aij/distance/binary")
-    p.add_argument("--config", type=Path, default=Path(__file__).with_name("config.yaml"))
+    p.add_argument("--config", type=Path, default=ROOT / "config.yaml")
     p.add_argument("--dataset", type=str, required=True, help="Dataset name (e.g. 33small)")
     p.add_argument("--from-pdb", action="store_true",
                    help="Extract Cα atoms from protein/*.pdb instead of using xyzb files")
@@ -97,7 +98,7 @@ def process_protein(xyzb: np.ndarray, pdb_id: str, output_dir: Path, num_levels:
 def main():
     args = parse_args()
     cfg = load_yaml(args.config)
-    project_root = Path(__file__).resolve().parent
+    project_root = ROOT
     dataset = args.dataset
     paths = cfg.get("paths", {})
     result_root = resolve_path(project_root, paths.get("output_root", project_root / "result"))

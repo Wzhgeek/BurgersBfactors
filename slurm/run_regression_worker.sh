@@ -6,7 +6,7 @@
 #SBATCH --mem=8G
 #SBATCH --time=12:00:00
 
-# SLURM worker: 在计算节点上运行 run_regression_only.py（跳过模拟，仅回归补足）
+# SLURM worker: 在计算节点上运行 archive/run_regression_only.py（跳过模拟，仅回归补足）
 # 由 pcode_job.sh submit-regression 调用
 
 set -euo pipefail
@@ -54,7 +54,7 @@ conda activate "$CONDA_ENV"
 echo "Python:    $($PYTHON --version 2>&1) ($PYTHON)"
 echo "========================================="
 
-"$PYTHON" run_regression_only.py --dataset "$DATASET" --protein "$PROTEIN"
+"$PYTHON" "$PROJECT_DIR/archive/run_regression_only.py" --dataset "$DATASET" --protein "$PROTEIN"
 EXIT_CODE=$?
 
 echo "========================================="

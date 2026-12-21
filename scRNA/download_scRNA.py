@@ -5,9 +5,9 @@
 下载并组织 scRNA-seq 表达数据，与现有 labels 对齐。
 
 用法:
-    python download_scRNA.py                    # 下载所有数据集
-    python download_scRNA.py --dataset GSE84133 # 下载单个
-    python download_scRNA.py --dry-run          # 查看文件列表但不下载
+    python scRNA/download_scRNA.py                    # 下载所有数据集
+    python scRNA/download_scRNA.py --dataset GSE84133 # 下载单个
+    python scRNA/download_scRNA.py --dry-run          # 查看文件列表但不下载
 """
 
 import argparse

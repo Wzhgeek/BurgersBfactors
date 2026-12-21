@@ -8,8 +8,8 @@
 result.json: 去掉回归字段，仅保留 sim_only 风格元数据（或从 run.log 重建）
 
 用法:
-    python clear_regression_artifacts.py --dataset 36med
-    python clear_regression_artifacts.py --dataset 35large 36med
+    python archive/clear_regression_artifacts.py --dataset 36med --dry-run
+    python archive/clear_regression_artifacts.py --dataset 35large 36med
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ import re
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from src.utils import load_yaml, resolve_path, save_json
 
 SIM_META_KEYS = (
@@ -31,7 +32,7 @@ SIM_META_KEYS = (
 
 def parse_args():
     p = argparse.ArgumentParser(description="Clear regression artifacts, keep sim metadata")
-    p.add_argument("--config", type=Path, default=Path(__file__).with_name("config.yaml"))
+    p.add_argument("--config", type=Path, default=ROOT / "config.yaml")
     p.add_argument("--dataset", nargs="+", required=True)
     p.add_argument("--dry-run", action="store_true")
     return p.parse_args()
@@ -127,7 +128,7 @@ def clean_protein(protein_dir: Path, dataset: str, dry_run: bool) -> dict:
         cfg_path = protein_dir / "config.yaml"
         if cfg_path.exists() or log_hints:
             cfg = load_yaml(cfg_path) if cfg_path.exists() else load_yaml(
-                Path(__file__).with_name("config.yaml"))
+                ROOT / "config.yaml")
             meta = _sim_meta_from_config(cfg, pdb_id, dataset, log_hints)
             label = protein_dir / "Aijandlabel" / f"{pdb_id}_label.npy"
             if label.exists():
@@ -174,7 +175,7 @@ def clean_dataset(result_root: Path, dataset: str, dry_run: bool) -> None:
 
 def main():
     args = parse_args()
-    project_root = Path(__file__).resolve().parent
+    project_root = ROOT
     cfg = load_yaml(args.config)
     paths = cfg.get("paths", {})
     result_root = resolve_path(project_root, paths.get("output_root", project_root / "result"))

@@ -48,7 +48,7 @@ source "$CONDA_SH"
 conda activate "$CONDA_ENV"
 echo "Python: $($PYTHON --version 2>&1)"
 
-"$PYTHON" run.py --dataset "$DATASET" --protein "$PROTEIN"
+"$PYTHON" "$PROJECT_DIR/scripts/run.py" --dataset "$DATASET" --protein "$PROTEIN"
 EXIT_CODE=$?
 
 echo "========================================="

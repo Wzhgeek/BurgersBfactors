@@ -6,7 +6,7 @@
 #SBATCH --mem=16G
 #SBATCH --time=3-00:00:00
 
-# SLURM worker: 在计算节点上激活 eeg 环境并运行 run.py
+# SLURM worker: 在计算节点上激活 eeg 环境并运行 scripts/run.py
 # 由 pcode_job.sh submit 调用，勿直接 sbatch（除非调试）
 
 set -euo pipefail
@@ -56,7 +56,7 @@ conda activate "$CONDA_ENV"
 echo "Python:    $($PYTHON --version 2>&1) ($PYTHON)"
 echo "========================================="
 
-"$PYTHON" run.py --dataset "$DATASET" --protein "$PROTEIN"
+"$PYTHON" "$PROJECT_DIR/scripts/run.py" --dataset "$DATASET" --protein "$PROTEIN"
 EXIT_CODE=$?
 
 echo "========================================="

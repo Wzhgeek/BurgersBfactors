@@ -71,7 +71,7 @@ def build_graphs(source, out):
     folder.mkdir(parents=True, exist_ok=True)
     np.save(folder / f"{p}_label.npy", y)
     dist = pairwise_distance_matrix(xyz)
-    # 1Q9B used run_step1.py's percentile over both directions. The other
+    # 1Q9B used scripts/run_step1.py's percentile over both directions. The other
     # structures used one distance per unordered pair.
     if p == "1Q9B":
         cuts = np.percentile(dist[dist > 0], np.linspace(5, 95, 10))
@@ -98,7 +98,7 @@ def save_grid(path, values):
 
 
 def simulate(job):
-    from run import find_n_steps, _pick_best_regressor
+    from scripts.run import find_n_steps, _pick_best_regressor
     from src.features import simulate_trajectories
     from src.utils import load_yaml
 

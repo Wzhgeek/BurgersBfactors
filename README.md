@@ -46,4 +46,13 @@ The coupling analysis in Section S5 requires the archived four-classifier scores
 
 ## Original pipelines
 
-Set the paths in [config.yaml](config.yaml), then run `python run_step1.py --dataset 33small` and `python run.py --dataset 33small --protein 1Q9B --mode full` for a single protein. See [scRNA](scRNA/) for the original single-cell pipeline and [slurm](slurm/) for cluster jobs.
+For the original protein pipeline, set the paths in [config.yaml](config.yaml) and run the following commands from the repository root.
+
+```bash
+python scripts/run_step1.py --dataset 33small --protein 1Q9B
+python scripts/run.py --dataset 33small --protein 1Q9B --mode full
+```
+
+See [slurm](slurm/) for cluster jobs and [archive](archive/) for tools to resume or clear previous regression runs.
+
+The [single-cell directory](scRNA/) includes the [GEO downloader](scRNA/download_scRNA.py) and preprocessing scripts. Run `python scRNA/download_scRNA.py --dry-run` to list the input files.

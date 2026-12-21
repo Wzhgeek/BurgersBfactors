@@ -4,7 +4,7 @@
 """
 临时脚本：从已保存的模拟结果补足回归阶段（跳过 Burgers 模拟）。
 
-适用场景：run.py 在模拟完成后、回归阶段失败（如 2OLX 的 KNN 小样本错误）。
+适用场景：scripts/run.py 在模拟完成后、回归阶段失败（如 2OLX 的 KNN 小样本错误）。
 
 前提（蛋白输出目录下已有）：
   - trajectory/{PDB}_dyn_trj_{eps}.npy  （100 个 eps × 10 levels）
@@ -12,8 +12,8 @@
   - config.yaml（可选，默认用项目 config.yaml）
 
 用法:
-    python run_regression_only.py --dataset 33small --protein 2OLX
-    python run_regression_only.py --dataset 33small --protein 2OLX --sim-time 788
+    python archive/run_regression_only.py --dataset 33small --protein 2OLX
+    python archive/run_regression_only.py --dataset 33small --protein 2OLX --sim-time 788
 """
 
 import argparse
@@ -25,8 +25,9 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run import (
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.run import (
     _level_result_entry,
     _oof_pcc,
     _pick_best_regressor,
@@ -51,7 +52,7 @@ from src.utils import (
 
 def parse_args():
     p = argparse.ArgumentParser(description="Pcode regression-only resume")
-    p.add_argument("--config", type=Path, default=Path(__file__).with_name("config.yaml"))
+    p.add_argument("--config", type=Path, default=ROOT / "config.yaml")
     p.add_argument("--dataset", type=str, required=True)
     p.add_argument("--protein", type=str, required=True)
     p.add_argument("--sim-time", type=float, default=None,
@@ -73,7 +74,7 @@ def load_saved_simulation(
     eps_list: np.ndarray,
     num_levels: int,
 ) -> tuple[dict, dict]:
-    """从 trajectory/*.npy 重建 run.py 回归阶段所需的特征字典。"""
+    """从 trajectory/*.npy 重建 scripts/run.py 回归阶段所需的特征字典。"""
     all_trj = {}
     all_stats_features = {}
     for eps in eps_list:
@@ -124,7 +125,7 @@ def run_regression_phase(
     eval_json: dict,
     log: logging.Logger,
 ) -> int:
-    """与 run.py 回归阶段逻辑一致，写出 all_score / result.json / figures。"""
+    """与 scripts/run.py 回归阶段逻辑一致，写出 all_score / result.json / figures。"""
     all_score_dir = protein_out / "all_score"
     fig_dir = protein_out / "figures"
     all_score_dir.mkdir(parents=True, exist_ok=True)
@@ -365,7 +366,7 @@ def main():
     pdb_id = args.protein.strip().upper()
     dataset = args.dataset
 
-    project_root = Path(__file__).resolve().parent
+    project_root = ROOT
     cfg = load_yaml(args.config)
     paths = cfg.get("paths", {})
     result_root = resolve_path(project_root, paths.get("output_root", project_root / "result"))
