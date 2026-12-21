@@ -4,12 +4,12 @@ Multiscale graph-coupled Burgers response learning for protein B-factor predicti
 
 ## Setup
 
-Run the commands from the repository root.
+Run the commands from the repository root. The single-level protein experiments used Python 3.12 on x86-64 Linux.
 
 ```bash
-conda create -n pcode python=3.11
+conda create -n pcode python=3.12
 conda activate pcode
-python -m pip install -r revision/requirements.txt
+python -m pip install -r revision/protein/requirements.txt
 ```
 
 The integration-time and single-cell controls use a C compiler with OpenBLAS on Linux or Accelerate on macOS. The training-fraction experiments use Linux, CUDA, nvcc and cuBLAS.
@@ -19,17 +19,20 @@ The integration-time and single-cell controls use a C compiler with OpenBLAS on 
 The repository includes [coordinates and B-factors](code_data/) and [PDB files](protein/) for 104 proteins. Prepare the inputs once, then run the experiments of interest.
 
 ```bash
-bash revision/run.sh prepare-protein  # Build graphs, features and single-level scores
-bash revision/run.sh within           # Within-protein prediction, Fig. 2a and Tables S32–S35
-bash revision/run.sh cross            # Leave-one-protein-out prediction and ablations, Fig. 2d and Tables S7, S23–S24
+bash revision/run.sh prepare-protein  # Build graphs, response features and LOPO inputs
+bash revision/run.sh cross            # Cross-protein prediction, Fig. 2a and Tables S7, S23–S24
+bash revision/run.sh within           # Within-protein prediction, Fig. 2b and Tables S32–S35
+bash revision/run.sh single-level     # Figs. 2c and 2d, Tables S8–S15 and Sections S7.1–S7.2
 bash revision/run.sh window           # Integration-time sensitivity, Table S25
 ```
 
-Figure 2a uses five-fold cross-validation within the training set. For the four shortest proteins, we use leave-one-residue-out prediction. Run `bash revision/run.sh short` to reproduce their shared parameter selection.
+Figures 2b–d use the same residue splits. For 100 proteins, we select parameters by five-fold cross-validation on the 80% training set and evaluate the fitted model on the remaining 20%. The four shortest proteins use leave-one-residue-out prediction. The graphs retain 16 calcium ions across nine structures. Only residue B-factors are used as targets.
+
+The `within` command uses multiscale ridge regression. Run `bash revision/run.sh short` to reproduce the shared settings for the four shortest proteins. The `single-level` command selects a level, coupling strength and regressor separately for response statistics and trajectories. It writes residue predictions, per-protein scores and summaries to `result/revision/protein/single_level/`.
 
 ## Single-cell classification
 
-Provide two files per [dataset](revision/single_cell/label_fractions/settings.py) in a separate directory. The expression matrix `<dataset>_full_X.csv` has genes in rows and cells in columns. The file `<dataset>_full_labels.csv` has columns `Sample Name,Cell type,Label` in the same cell order. The 13 file pairs are not included in this repository.
+For single-cell experiments, install `revision/requirements.txt` in a separate environment with `python -m pip install -r revision/requirements.txt`. Provide two files per [dataset](revision/single_cell/label_fractions/settings.py) in a separate directory. The expression matrix `<dataset>_full_X.csv` has genes in rows and cells in columns. The file `<dataset>_full_labels.csv` has columns `Sample Name,Cell type,Label` in the same cell order. The 13 file pairs are not included in this repository.
 
 ```bash
 export COUNTS=/path/to/data_scRNA-seq

@@ -1,4 +1,4 @@
-"""Within-protein ridge regression for Figure 2a and Tables S32-S35.
+"""Within-protein ridge regression for Figure 2b and Tables S32-S35.
 
 Run prepare.py for the response arrays and cross_protein/prepare.py for the
 spectra. The first outer block is the primary test set. Pooling out-of-fold

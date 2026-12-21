@@ -42,7 +42,8 @@ case "${1:-help}" in
             --output "$p/window" --workers "$workers"
         ;;
     single-level)
-        "$py" "$protein/within_protein/single_level_summary.py" --source "$source_p" --output "$p/single_level"
+        "$py" "$protein/within_protein/single_level.py" --source "$source_p" --data "$p/data" \
+            --spectrum "$p/inputs/fresh.npz" --output "$p/single_level" --workers "$workers"
         ;;
     prepare-cell)
         if [[ -z "${CELL_SOURCE:-}" ]]; then

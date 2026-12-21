@@ -1,4 +1,4 @@
-"""Pack the original within-protein labels and response statistics for Figure 2a.
+"""Pack the original within-protein labels and response statistics for Figure 2b.
 
 Use the same source root as cross_protein/prepare.py. Each output array x is
 indexed by coupling (outer), level (inner), residue and response statistic.

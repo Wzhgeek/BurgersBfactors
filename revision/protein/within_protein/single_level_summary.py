@@ -1,127 +1,88 @@
-"""Size and coupling-range summaries for SI Sections S7.1 and S7.2.
-
-These are descriptive statistics for the original single-level scores in
-Figure 2b. They are separate from the training-only selection in run.py.
-"""
+"""Summarize Figures 2c and 2d, Tables S8-S15 and Sections S7.1-S7.2."""
 
 import argparse
-from pathlib import Path
 import csv
+from collections import Counter
+from pathlib import Path
+
 import numpy as np
 
-GROUPS = ("33small", "36med", "35large")
+
+def write(path, rows):
+    with path.open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
 
 
-def summarize(source, kind):
-    rows = []
-    all_sizes = []
-    grids = []
-    for g in GROUPS:
-        path = source / "Result_single" / f"{g}_result_{kind}.csv"
-        with path.open(encoding="utf-8-sig") as stream:
-            entries = [r for r in csv.DictReader(stream) if len(r["Protein"]) == 4]
-        if len(entries) != int(g[:2]):
-            raise ValueError(f"Unexpected protein count in {path}")
-        # The final summary includes the separate two-residue holdout for
-        # 2OLX. Do not substitute the earlier grid for that short protein.
-        values = []
-        for r in entries:
-            p = r["Protein"]
-            n = int(r["Atoms"])
-            values.append((n, float(r["Single_PCC"]), float(r["Epsilon"])))
-            if n >= 10:
-                path = (
-                    source
-                    / "Bfactor_result_holdout"
-                    / g
-                    / p
-                    / "all_score"
-                    / f"{p}_all_single_pcc_{kind}.csv"
-                )
-                grid = np.genfromtxt(path, delimiter=",", skip_header=1)
-                if grid.shape != (100, 10):
-                    raise ValueError(path)
-                grids.append([np.nanmax(part) for part in (grid[:50], grid[50:], grid)])
-        all_sizes.extend(values)
-        n, pcc, eps = np.array(values).T
-        rows.append(
-            dict(
-                group=g,
-                representation=kind,
-                n=len(values),
-                mean_pcc=pcc.mean(),
-                mean_epsilon=eps.mean(),
-                sd_epsilon=eps.std(ddof=1),
-                at_maximum=int((eps == 10).sum()),
-            )
+def test_summary(rows):
+    """Each protein contributes one test PCC, including negative correlations."""
+    groups = np.array([r["group"] for r in rows])
+    size = np.array([int(r["n"]) for r in rows])
+    pcc = np.array([float(r["test_pcc"]) for r in rows])
+    eps = np.array([float(r["epsilon"]) for r in rows])
+    model = np.array([r["model"] for r in rows])
+    subsets = {g: groups == g for g in ("33small", "36med", "35large")}
+    subsets["all"] = np.ones(len(rows), dtype=bool)
+    subsets["33small_N>=10"] = subsets["33small"] & (size >= 10)
+    subsets["all_N>=10"] = size >= 10
+    subsets["all_N>=25"] = size >= 25
+    for group, mask in subsets.items():
+        selected = pcc[mask]
+        scores = selected[np.isfinite(selected)]
+        counts = Counter(model[mask])
+        yield dict(
+            group=group,
+            representation=rows[0]["representation"],
+            n=len(selected),
+            valid=len(scores),
+            mean_pcc=scores.mean(),
+            sd_pcc=scores.std(ddof=1),
+            negative=int((scores < 0).sum()),
+            mean_nonnegative=scores[scores >= 0].mean(),
+            pcc_vs_size=np.corrcoef(size, pcc)[0, 1] if group == "all" else "",
+            mean_epsilon=eps[mask].mean(),
+            sd_epsilon=eps[mask].std(ddof=1),
+            at_maximum=int((eps[mask] == 10).sum()),
+            **{m: counts[m] for m in ("RF", "RR", "SVR", "KNN")},
         )
-        if g == "33small":
-            rows.append(
-                dict(
-                    group="33small_N>=10",
-                    representation=kind,
-                    n=int((n >= 10).sum()),
-                    mean_pcc=pcc[n >= 10].mean(),
-                )
-            )
-    n, pcc, _ = np.array(all_sizes).T
-    for size in (0, 10, 25):
-        valid = n >= size
-        rows.append(
-            dict(
-                group="all" if size == 0 else f"all_N>={size}",
-                representation=kind,
-                n=int(valid.sum()),
-                mean_pcc=pcc[valid].mean(),
-            )
+
+
+def validation_ranges(folder, rows):
+    """Maximize within each training grid before averaging across proteins."""
+    regular = [r for r in rows if int(r["n"]) >= 10]
+    with np.load(folder / "validation_pcc.npz") as archive:
+        grid = np.stack([archive[r["protein"]] for r in regular])
+    # Each of the 100 couplings has ten consecutive rows and four regressors.
+    if grid.shape != (100, 1000, 4):
+        raise ValueError(f"Unexpected validation grid in {folder}: {grid.shape}")
+    grid = grid.reshape(len(regular), 100, 10, 4)
+    for start, stop in ((0, 50), (50, 100), (0, 100)):
+        best = np.nanmax(grid[:, start:stop], axis=(1, 2, 3))
+        yield dict(
+            representation=rows[0]["representation"],
+            n=len(regular),
+            epsilon_min=(start + 1) / 10,
+            epsilon_max=stop / 10,
+            mean_validation_pcc=best.mean(),
         )
-        if size == 0:
-            rows[-1]["pcc_vs_size"] = np.corrcoef(n, pcc)[0, 1]
-    for label, score in zip(
-        ("0.1-5.0", "5.1-10.0", "0.1-10.0"), np.mean(grids, axis=0)
-    ):
-        rows.append(
-            dict(
-                group="all_N>=10",
-                representation=kind,
-                epsilon_range=label,
-                n=len(grids),
-                mean_pcc=score,
-            )
-        )
-    return rows
+
+
+def summarize(output: Path):
+    tests, validation = [], []
+    for name in ("Stats_1", "Trj_1"):
+        folder = output / name
+        with (folder / "per_protein.csv").open(encoding="utf-8-sig") as stream:
+            rows = list(csv.DictReader(stream))
+        if len({r["protein"] for r in rows}) != 104 or len(rows) != 104:
+            raise ValueError(f"Expected one row per protein in {folder}")
+        tests.extend(test_summary(rows))
+        validation.extend(validation_ranges(folder, rows))
+    write(output / "single_level_summary.csv", tests)
+    write(output / "validation_ranges.csv", validation)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--source",
-        type=Path,
-        required=True,
-        help="Root with EXP_RES/Result_single and EXP_RES/Bfactor_result_holdout",
-    )
     parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    rows = [
-        row
-        for kind in ("stats", "trj")
-        for row in summarize(args.source / "EXP_RES", kind)
-    ]
-    args.output.mkdir(parents=True, exist_ok=True)
-    with (args.output / "single_level_summary.csv").open("w", newline="") as f:
-        w = csv.DictWriter(
-            f,
-            fieldnames=[
-                "group",
-                "representation",
-                "n",
-                "epsilon_range",
-                "mean_pcc",
-                "pcc_vs_size",
-                "mean_epsilon",
-                "sd_epsilon",
-                "at_maximum",
-            ],
-        )
-        w.writeheader()
-        w.writerows(rows)
+    summarize(parser.parse_args().output)

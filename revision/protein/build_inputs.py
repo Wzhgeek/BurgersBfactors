@@ -6,7 +6,6 @@ Outputs follow the same layout as the archived experiment inputs.
 """
 
 import argparse
-import csv
 import json
 import os
 from concurrent.futures import ProcessPoolExecutor
@@ -66,7 +65,7 @@ def build_graphs(source, out):
         np.savetxt(target, np.column_stack((xyz, y)), fmt="%.3f %.3f %.3f %.2f")
     else:
         # Non-numeric B fields in the partial records mark rows omitted in
-        # LOPO. Figure 2a has its own calcium mask and uses the graph labels.
+        # LOPO. Figures 2b–d use the graph labels with a separate calcium mask.
         target.write_bytes(source.read_bytes())
     folder = out / "Pcode/result" / ds / p / "Aijandlabel"
     folder.mkdir(parents=True, exist_ok=True)
@@ -115,8 +114,11 @@ def simulate(job):
         raise ValueError(f"The reference trajectory did not reach the threshold: {p}")
     folder = out / "EXP_RES" / ds / p / "features"
     result = out / "EXP_RES/Bfactor_result_holdout" / ds / p
-    names = {"stats": ("max", "min", "mean", "var", "median", "std"), "trj": range(100)}
-    grids = {kind: np.empty((100, 10)) for kind in names}
+    names = {
+        "stats": ("max", "min", "mean", "var", "median", "std"),
+        "trj": [f"t{i}" for i in range(100)],
+    }
+    lo_grid = np.zeros((100, 10))
     headers = {}
     for kind, cols in names.items():
         (folder / kind).mkdir(parents=True, exist_ok=True)
@@ -130,14 +132,14 @@ def simulate(job):
             trj, stats = simulate_trajectories(
                 a, nu, eps, dt, dx, steps, len(y), n_sample_points=100
             )
-            for kind, features in (("stats", stats), ("trj", trj)):
-                blocks[kind].append(features)
-                # Single-level descriptive analysis only. Figure 2a does
-                # its own train-only selection in within_protein/run.py.
-                score, _, _ = _pick_best_regressor(
-                    models, features, y, 0.5 if p == "2OLX" else 0.2, 42, 0, False
+            blocks["stats"].append(stats)
+            blocks["trj"].append(trj)
+            # Only LOPO uses this grid. Its schedule excludes the held-out protein.
+            # The original 2OLX grid contributed zero because it had one test residue.
+            if p != "2OLX":
+                lo_grid[k, j], _, _ = _pick_best_regressor(
+                    models, stats, y, 0.2, 42, 0, False
                 )
-                grids[kind][k, j] = score
         tag = f"{eps:.1f}".replace(".", "-")
         for kind, parts in blocks.items():
             path = folder / kind / f"{p}_dyn_trj_feature_{tag}.csv"
@@ -149,12 +151,6 @@ def simulate(job):
                 comments="",
                 fmt="%.10g",
             )
-    for kind, grid in grids.items():
-        save_grid(result / "all_score" / f"{p}_all_single_pcc_{kind}.csv", grid)
-    # The archived LOPO grid for 2OLX used a single test residue. PCC
-    # was undefined and its contribution to every grid total was zero.
-    # The descriptive two-residue split above is for Figure 2b only.
-    lo_grid = np.zeros_like(grids["stats"]) if p == "2OLX" else grids["stats"]
     save_grid(
         out / "all_single_pcc_stats" / ds / f"{p}_all_single_pcc_stats.csv", lo_grid
     )
@@ -163,37 +159,6 @@ def simulate(job):
     )
     (result / "result.json").write_text(json.dumps(meta, indent=2))
     return p
-
-
-def summarize(out):
-    summary = out / "EXP_RES/Result_single"
-    summary.mkdir(parents=True, exist_ok=True)
-    for ds in GROUPS:
-        for kind in ("stats", "trj"):
-            rows = []
-            for source in members(ds):
-                p = source.name[:4]
-                base = out / "EXP_RES/Bfactor_result_holdout" / ds / p
-                meta = json.loads((base / "result.json").read_text())
-                grid = np.loadtxt(
-                    base / "all_score" / f"{p}_all_single_pcc_{kind}.csv",
-                    delimiter=",",
-                    skiprows=1,
-                )
-                # The single-level reports break ties by level, then coupling.
-                j, i = np.unravel_index(np.argmax(grid.T), grid.T.shape)
-                rows.append(
-                    dict(
-                        Protein=p,
-                        Atoms=meta["n_atoms"],
-                        Epsilon=(i + 1) / 10,
-                        Single_PCC=round(float(grid[i, j]), 4),
-                    )
-                )
-            with (summary / f"{ds}_result_{kind}.csv").open("w", newline="") as stream:
-                writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-                writer.writeheader()
-                writer.writerows(rows)
 
 
 def members(ds):
@@ -215,9 +180,9 @@ def main():
     )
     parser.add_argument(
         "--stage",
-        choices=("graphs", "full", "summary"),
+        choices=("graphs", "full"),
         required=True,
-        help="full includes graphs and summary. For per-protein jobs run summary once after all full jobs.",
+        help="full builds the graphs, response features and LOPO coupling grids.",
     )
     parser.add_argument(
         "--protein", help="Optional PDB identifier for one graphs or full job"
@@ -233,18 +198,15 @@ def main():
         for f in members(ds)
         if not args.protein or f.name[:4] == args.protein.upper()
     ]
-    if not jobs or (args.stage == "summary" and args.protein):
-        parser.error("Select a benchmark PDB identifier for graphs or full only")
+    if not jobs:
+        parser.error("Select a benchmark PDB identifier")
     if args.stage == "graphs":
         count = sum(len(build_graphs(f, out)[0]) for f, _ in jobs)
         print(f"{len(jobs)} proteins, {count} nodes, {10*len(jobs)} graphs")
         return
-    if args.stage == "full":
-        with ProcessPoolExecutor(args.workers) as pool:
-            for name in pool.map(simulate, jobs):
-                print(name, flush=True)
-    if not args.protein:
-        summarize(out)
+    with ProcessPoolExecutor(args.workers) as pool:
+        for name in pool.map(simulate, jobs):
+            print(name, flush=True)
 
 
 if __name__ == "__main__":
